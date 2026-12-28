@@ -25,13 +25,14 @@ create table if not exists public.books (
   seller_id uuid not null references public.profiles (id) on delete restrict,
   title text not null check (length(trim(title)) > 0),
   author text not null check (length(trim(author)) > 0),
-  isbn text,
+  isbn text,nullable
   category text,
   description text,
   price numeric(10, 2) not null check (price >= 0),
   mrp numeric(10, 2) check (mrp is null or mrp >= 0),
   stock integer not null default 0 check (stock >= 0),
   cover_url text,
+  cover_urls text[] not null default '{}',
   language text,
   binding text check (binding is null or binding in ('paperback', 'hardcover')),
   weight_grams integer check (weight_grams is null or weight_grams >= 0),
@@ -39,6 +40,7 @@ create table if not exists public.books (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table public.books add column if not exists cover_urls text[] not null default '{}';
 
 -- Orders ---------------------------------------------------------------------
 create table if not exists public.orders (
@@ -150,14 +152,21 @@ create policy "Users update own profile" on public.profiles for update to authen
 drop policy if exists "Anyone reads active books" on public.books;
 drop policy if exists "Sellers read own books" on public.books;
 drop policy if exists "Owners manage all books" on public.books;
+drop policy if exists "Owners read all books" on public.books;
+drop policy if exists "Owners update all books" on public.books;
+drop policy if exists "Owners delete all books" on public.books;
 drop policy if exists "Sellers insert own books" on public.books;
 drop policy if exists "Sellers update own books" on public.books;
 drop policy if exists "Sellers delete own books" on public.books;
 create policy "Anyone reads active books" on public.books for select to anon, authenticated using (is_active);
 create policy "Sellers read own books" on public.books for select to authenticated
   using (seller_id = (select auth.uid()) and (select public.current_app_role()) = 'seller');
-create policy "Owners manage all books" on public.books for all to authenticated
+create policy "Owners read all books" on public.books for select to authenticated
+  using ((select public.current_app_role()) = 'owner');
+create policy "Owners update all books" on public.books for update to authenticated
   using ((select public.current_app_role()) = 'owner') with check ((select public.current_app_role()) = 'owner');
+create policy "Owners delete all books" on public.books for delete to authenticated
+  using ((select public.current_app_role()) = 'owner');
 create policy "Sellers insert own books" on public.books for insert to authenticated
   with check (seller_id = (select auth.uid()) and (select public.current_app_role()) = 'seller');
 create policy "Sellers update own books" on public.books for update to authenticated
@@ -184,7 +193,7 @@ create policy "Sellers read items for own books" on public.order_items for selec
 create policy "Owners read all order items" on public.order_items for select to authenticated
   using ((select public.current_app_role()) = 'owner');
 
--- Public cover reads; only sellers/owners can write cover objects.
+-- Public cover reads; only sellers can write cover objects in their own folder.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('book-covers', 'book-covers', true, 2097152, array['image/jpeg', 'image/png', 'image/webp'])
 on conflict (id) do update set
@@ -200,41 +209,29 @@ drop policy if exists "Sellers upload own book covers" on storage.objects;
 create policy "Sellers upload own book covers" on storage.objects for insert to authenticated
   with check (
     bucket_id = 'book-covers'
-    and (select public.current_app_role()) in ('seller', 'owner')
-    and (
-      (select public.current_app_role()) = 'owner'
-      or (storage.foldername(name))[1] = (select auth.uid())::text
-    )
+    and (select public.current_app_role()) = 'seller'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
   );
 
 drop policy if exists "Sellers update own book covers" on storage.objects;
 create policy "Sellers update own book covers" on storage.objects for update to authenticated
   using (
     bucket_id = 'book-covers'
-    and (select public.current_app_role()) in ('seller', 'owner')
-    and (
-      (select public.current_app_role()) = 'owner'
-      or (storage.foldername(name))[1] = (select auth.uid())::text
-    )
+    and (select public.current_app_role()) = 'seller'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
   )
   with check (
     bucket_id = 'book-covers'
-    and (select public.current_app_role()) in ('seller', 'owner')
-    and (
-      (select public.current_app_role()) = 'owner'
-      or (storage.foldername(name))[1] = (select auth.uid())::text
-    )
+    and (select public.current_app_role()) = 'seller'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
   );
 
 drop policy if exists "Sellers delete own book covers" on storage.objects;
 create policy "Sellers delete own book covers" on storage.objects for delete to authenticated
   using (
     bucket_id = 'book-covers'
-    and (select public.current_app_role()) in ('seller', 'owner')
-    and (
-      (select public.current_app_role()) = 'owner'
-      or (storage.foldername(name))[1] = (select auth.uid())::text
-    )
+    and (select public.current_app_role()) = 'seller'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
   );
 
 -- Optional sample data: replace this UUID with an existing seller profile ID.

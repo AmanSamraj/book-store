@@ -21,7 +21,12 @@ function validatedUrl(name, value) {
   }
 }
 
-const clientUrl = validatedUrl('CLIENT_URL', process.env.CLIENT_URL).origin;
+const clientUrls = [...new Set(process.env.CLIENT_URL.split(',')
+  .map((value) => value.trim())
+  .filter(Boolean)
+  .map((value) => validatedUrl('CLIENT_URL', value).origin))];
+if (!clientUrls.length) throw new Error('CLIENT_URL must contain at least one frontend origin.');
+const clientUrl = clientUrls[0];
 const supabaseUrl = validatedUrl('SUPABASE_URL', process.env.SUPABASE_URL).origin;
 const shippingFee = Number(process.env.SHIPPING_FEE || '0');
 if (!Number.isFinite(shippingFee) || shippingFee < 0 || shippingFee > 99_999_999.99) {
@@ -37,6 +42,7 @@ export const env = Object.freeze({
   trustProxy,
   port,
   clientUrl,
+  clientUrls,
   supabaseUrl,
   supabaseAnonKey: process.env.SUPABASE_ANON_KEY || '',
   supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,

@@ -1,4 +1,7 @@
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:4000/api').replace(/\/$/, '');
+const defaultApiUrl = import.meta.env.DEV
+  ? 'http://localhost:4000/api'
+  : 'https://book-storebackend-git-main-aman-samrajs-projects.vercel.app/api';
+const API_URL = (import.meta.env.VITE_API_URL || defaultApiUrl).replace(/\/+$/, '');
 
 export async function apiFetch(path, options = {}) {
   const response = await fetch(`${API_URL}${path.startsWith('/') ? path : `/${path}`}`, {

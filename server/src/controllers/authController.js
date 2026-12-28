@@ -34,12 +34,14 @@ export async function register(req, res) {
   if (!supabaseAuth) return fail(res, 'Supabase Auth is not configured on the server.', 503);
   const invalid = validateCredentials(req.body, { registering: true });
   if (invalid) return fail(res, invalid, 400);
+  const requestOrigin = req.get('origin');
+  const redirectOrigin = requestOrigin && env.clientUrls.includes(requestOrigin) ? requestOrigin : env.clientUrl;
   try {
     const { data, error } = await supabaseAuth.auth.signUp({
       email: req.body.email.trim().toLowerCase(),
       password: req.body.password,
       options: {
-        emailRedirectTo: `${env.clientUrl}/login`,
+        emailRedirectTo: `${redirectOrigin}/`,
         data: { full_name: req.body.full_name.trim(), requested_role: req.body.role || 'customer' },
       },
     });

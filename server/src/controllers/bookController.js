@@ -131,6 +131,11 @@ export async function createBook(req, res, next) {
       .insert({ ...validation.data, seller_id: req.user.id })
       .select('*')
       .single();
+    if (error?.code === 'PGRST204' || error?.code === '42703') {
+      console.error('Book listing schema is out of date:', { code: error.code });
+      return fail(res, 'Book database schema needs an update. Run the latest supabase/schema.sql in the Supabase SQL Editor, then retry.', 503);
+    }
+    if (error?.code === '42501') return fail(res, 'Your seller account is not allowed to create this listing. Check the seller role and Supabase RLS policies.', 403);
     if (error) return next(error);
     return ok(res, data, 'Book listing created successfully.', 201);
   } catch (error) { return next(error); }

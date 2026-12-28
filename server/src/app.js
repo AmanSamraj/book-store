@@ -16,7 +16,7 @@ app.get('/health', (_req, res) => res.json({ status: 'ok', timestamp: new Date()
 app.use(cors({
   origin(origin, callback) {
     // Requests without Origin (health checks, curl, server-to-server) are not browser CORS requests.
-    if (!origin || origin === env.clientUrl) return callback(null, true);
+    if (!origin || env.clientUrls.includes(origin)) return callback(null, true);
     const error = new Error('Origin is not allowed by CORS');
     error.status = 403;
     return callback(error);

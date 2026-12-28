@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowDown, ArrowRight, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { BookCard } from '../components/BookCard.jsx';
 import { Button } from '../components/Button.jsx';
@@ -18,6 +18,7 @@ function BookSkeleton() {
 }
 
 export default function HomePage({ showHero = true }) {
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [books, setBooks] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, limit: PAGE_SIZE, total: 0, totalPages: 0 });
@@ -71,6 +72,7 @@ export default function HomePage({ showHero = true }) {
   const heading = query ? `Results for “${query}”` : category ? `Books in ${category}` : 'On our shelves';
 
   return <main>
+    {location.pathname === '/' && location.state?.authNotice && <div className="page-shell pt-4"><p role="status" className="rounded-xl border border-line bg-white px-4 py-3 text-sm text-olive-dark">{location.state.authNotice}</p></div>}
     {showHero && <section className="page-shell pb-12 pt-10 sm:pb-16 sm:pt-16 lg:pt-20">
       <div className="grid items-center gap-8 md:grid-cols-[1.15fr_0.85fr] lg:gap-16">
         <div>

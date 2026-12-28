@@ -24,9 +24,11 @@ const { fakeAdmin, fakeAuthClient, fulfillmentRpc } = vi.hoisted(() => {
     },
     rpc,
     from: vi.fn((table) => {
-      const state = { id: null, filters: [], range: [0, 49] };
+      const state = { id: null, filters: [], range: [0, 49], inserted: null };
       const builder = {
         select: vi.fn(() => builder),
+        insert: vi.fn((value) => { state.inserted = value; return builder; }),
+        single: vi.fn(async () => ({ data: { id: BOOK_ID, ...state.inserted }, error: null })),
         eq: vi.fn((field, value) => { if (field === 'id') state.id = value; state.filters.push([field, value]); return builder; }),
         maybeSingle: vi.fn(async () => {
           if (table === 'profiles') return { data: Object.values(fixture.profiles).find((profile) => profile.id === state.id) || null, error: null };
@@ -49,7 +51,7 @@ const { fakeAdmin, fakeAuthClient, fulfillmentRpc } = vi.hoisted(() => {
 });
 
 process.env.PORT ||= '4000';
-process.env.CLIENT_URL ||= 'http://localhost:5173';
+process.env.CLIENT_URL = 'http://localhost:5173,https://book-storefrontenf.vercel.app';
 process.env.SUPABASE_URL ||= 'https://example.supabase.co';
 process.env.SUPABASE_ANON_KEY ||= 'test-anon-key';
 process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'test-service-role-key';
@@ -98,6 +100,15 @@ describe('bookstore API integration', () => {
     expect(Number.isNaN(Date.parse(response.body.timestamp))).toBe(false);
   });
 
+  it('allows local and deployed storefront origins while blocking other browser origins', async () => {
+    const local = await request(app).get('/api/health').set('Origin', 'http://localhost:5173');
+    const deployed = await request(app).get('/api/health').set('Origin', 'https://book-storefrontenf.vercel.app');
+    const unknown = await request(app).get('/api/health').set('Origin', 'https://attacker.example');
+    expect(local.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+    expect(deployed.headers['access-control-allow-origin']).toBe('https://book-storefrontenf.vercel.app');
+    expect(unknown.status).toBe(403);
+  });
+
   it('creates customer or seller accounts through Supabase Auth and rejects owner self-assignment', async () => {
     fakeAuthClient.auth.signUp.mockResolvedValue({ data: { user: { id: 'test-user' }, session: null }, error: null });
     const forbidden = await request(app).post('/api/auth/register').send({ email: 'owner@example.test', password: 'password123', full_name: 'Owner', role: 'owner' });
@@ -107,7 +118,17 @@ describe('bookstore API integration', () => {
     const response = await request(app).post('/api/auth/register').send({ email: 'seller@example.test', password: 'password123', full_name: 'Seller', role: 'seller' });
     expect(response.status).toBe(201);
     expect(fakeAuthClient.auth.signUp).toHaveBeenCalledWith(expect.objectContaining({
-      options: expect.objectContaining({ data: { full_name: 'Seller', requested_role: 'seller' } }),
+      options: expect.objectContaining({
+        emailRedirectTo: 'http://localhost:5173/',
+        data: { full_name: 'Seller', requested_role: 'seller' },
+      }),
+    }));
+    const deployed = await request(app).post('/api/auth/register')
+      .set('Origin', 'https://book-storefrontenf.vercel.app')
+      .send({ email: 'deployed@example.test', password: 'password123', full_name: 'Deployed', role: 'customer' });
+    expect(deployed.status).toBe(201);
+    expect(fakeAuthClient.auth.signUp).toHaveBeenLastCalledWith(expect.objectContaining({
+      options: expect.objectContaining({ emailRedirectTo: 'https://book-storefrontenf.vercel.app/' }),
     }));
   });
 
@@ -166,6 +187,32 @@ describe('bookstore API integration', () => {
     const update = await request(app).patch(`/api/books/${BOOK_ID}`).set('Authorization', CUSTOMER).send({ stock: 5 });
     expect(create.status).toBe(403);
     expect(update.status).toBe(403);
+  });
+
+  it('allows sellers but rejects owners from creating book listings', async () => {
+    const payload = { title: 'Seller Book', author: 'A. Author', mrp: 250, cover_urls: ['https://images.example/book-front.jpg'] };
+    const ownerRequest = await request(app).post('/api/books').set('Authorization', 'Bearer owner-token').send(payload);
+    const sellerRequest = await request(app).post('/api/books').set('Authorization', SELLER).send(payload);
+    expect(ownerRequest.status).toBe(403);
+    expect(sellerRequest.status).toBe(201);
+    expect(sellerRequest.body.data.seller_id).toBe(fakeAdmin.fixture.profiles['seller-token'].id);
+    expect(fakeAdmin.fixture.lastBuilder.insert).toHaveBeenCalledWith(expect.objectContaining({
+      title: payload.title,
+      author: payload.author,
+      mrp: 250,
+      price: 250,
+      stock: 1,
+      category: null,
+      cover_urls: payload.cover_urls,
+    }));
+  });
+
+  it('requires title, author, MRP, and at least one image for a seller listing', async () => {
+    const response = await request(app).post('/api/books').set('Authorization', SELLER).send({
+      title: 'Needs an image', author: 'A. Author', mrp: 250,
+    });
+    expect(response.status).toBe(400);
+    expect(response.body.message).toMatch(/book images/i);
   });
 
   it('returns 403 when a customer requests another customer’s order', async () => {

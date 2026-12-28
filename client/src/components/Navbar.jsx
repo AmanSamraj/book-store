@@ -77,6 +77,7 @@ export function Navbar() {
           <nav className="hidden items-center gap-5 lg:flex" aria-label="Main navigation">
             <NavLink to="/books" className={linkClass}>Books</NavLink>
             <Link to="/#categories" className="text-sm text-muted transition-colors hover:text-accent">Categories</Link>
+            {profile?.role === 'seller' && <Link to="/seller#list-your-books" className="text-sm font-medium text-accent transition-colors hover:text-ink">List Your Books</Link>}
           </nav>
           <Link to="/cart" aria-label={`Cart, ${count} items`} className="relative flex h-10 w-10 items-center justify-center rounded-full text-ink transition hover:bg-white hover:text-accent">
             <ShoppingBag size={19} strokeWidth={1.8} />
@@ -88,6 +89,7 @@ export function Navbar() {
             </summary>
             <div className="absolute right-0 top-full mt-2 w-52 rounded-xl border border-line bg-white p-2 shadow-lg">
               {dashboardByRole[profile?.role] && <Link to={dashboardByRole[profile.role]} className="block rounded-lg px-3 py-2.5 text-sm text-ink hover:bg-cream">My {profile.role === 'owner' ? 'owner' : profile.role} dashboard</Link>}
+              {profile?.role === 'seller' && <Link to="/seller#list-your-books" className="block rounded-lg px-3 py-2.5 text-sm font-medium text-accent hover:bg-cream">List Your Books</Link>}
               <p className="truncate border-t border-line px-3 pt-2.5 text-xs text-muted">{user.email}</p>
               <button type="button" disabled={signingOut} onClick={handleSignOut} className="block w-full rounded-lg px-3 py-2.5 text-left text-sm text-muted hover:bg-cream hover:text-ink">{signingOut ? 'Signing out…' : 'Sign out'}</button>
             </div>
@@ -98,6 +100,7 @@ export function Navbar() {
       <nav className="flex items-center gap-5 border-t border-line/70 py-2.5 lg:hidden" aria-label="Mobile navigation">
         <NavLink to="/books" className={linkClass}>Books</NavLink>
         <Link to="/#categories" className={`text-sm transition-colors hover:text-accent ${location.hash === '#categories' ? 'font-semibold text-accent' : 'text-muted'}`}>Categories</Link>
+        {profile?.role === 'seller' && <Link to="/seller#list-your-books" className="text-sm font-medium text-accent">List Your Books</Link>}
       </nav>
     </div>
   </header>;

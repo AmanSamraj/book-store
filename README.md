@@ -80,7 +80,9 @@ Install its runtime middleware from the repository root with `npm install --pref
 curl http://localhost:4000/api/health
 ```
 
-The health response includes `status: "ok"` and an ISO timestamp. The API accepts browser CORS requests only from `CLIENT_URL`; Razorpay webhook requests receive the untouched raw body buffer as `req.body` for HMAC verification.
+The health response includes `status: "ok"` and an ISO timestamp. Browser CORS is restricted to the comma-separated origins in `CLIENT_URL` (local Vite and the deployed storefront); Razorpay webhook requests receive the untouched raw body buffer as `req.body` for HMAC verification. Successful login and registration return to the storefront home page.
+
+For local development, use `VITE_API_URL=http://localhost:4000/api` from `client/.env.example`. For the deployed Vercel frontend, copy the production value from `client/.env.production.example` into Vercel Project Settings → Environment Variables, then redeploy the frontend. The backend API URL includes `/api`; the service health URLs are `/health` and `/api/health`.
 
 ## Deployment security notes
 
@@ -113,7 +115,7 @@ Public listing supports `q`, `category`, `minPrice`, `maxPrice`, `sort` (`newest
 curl "http://localhost:4000/api/books?q=quiet&category=Fiction&minPrice=100&sort=price_asc&page=1&limit=12"
 ```
 
-Create a listing using a seller or owner access token (the API always assigns the authenticated user as `seller_id`):
+Create a listing using a seller access token (only sellers may create listings; the API always assigns the authenticated seller as `seller_id`):
 
 ```bash
 curl -X POST http://localhost:4000/api/books \
@@ -177,10 +179,11 @@ Confirmation email delivery is optional. Configure `RESEND_API_KEY` and `EMAIL_F
 1. In the Supabase dashboard, choose **New project**, select an organization, enter a project name and database password, choose a region, and create the project.
 2. Open **Project Settings → API** (or **Connect** in the current dashboard). Copy the Project URL and publishable/anon key into `client/.env` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; also set the anon/publishable key in `server/.env` as `SUPABASE_ANON_KEY` for the auth proxy. Copy the **service_role** key only into `server/.env` as `SUPABASE_SERVICE_ROLE_KEY`; never use it in any `VITE_*` variable or browser code.
 3. In **Authentication → Providers → Email**, enable Email and password sign-in. Decide whether email confirmation is required; when enabled, users see a confirmation notice after registration.
-4. In **Authentication → URL Configuration**, set Site URL to `http://localhost:5173` and add `http://localhost:5173/**` under Redirect URLs. The app requests the confirmation redirect `http://localhost:5173/login`.
+4. In **Authentication → URL Configuration**, set Site URL to `https://book-storefrontenf.vercel.app` and add both `https://book-storefrontenf.vercel.app/**` and `http://localhost:5173/**` under Redirect URLs. Signup confirmation returns to the home page on the same allowed origin that started registration.
 5. Run the SQL in [`supabase/schema.sql`](supabase/schema.sql) using **SQL Editor**. It creates the profile table and signup trigger. It permits customer/seller selection but always prevents client signup from assigning owner. Promote an owner only by a trusted manual database operation.
-6. In **Storage**, create a bucket named `book-covers` and enable **Public bucket** (the SQL also creates/updates it). Public read means anyone with an image URL can view a cover. The SQL storage policies allow authenticated sellers and owners to upload, update, and delete; customers cannot write.
-7. Restart the dev servers after creating local env files. `@supabase/supabase-js` is already listed in both packages; install explicitly with `npm install --prefix client @supabase/supabase-js` and `npm install --prefix server @supabase/supabase-js` if setting up from scratch.
+6. In **Storage**, create a bucket named `book-covers` and enable **Public bucket** (the SQL also creates/updates it). Public read means anyone with an image URL can view a cover. The SQL storage policies allow only authenticated sellers to upload, update, and delete objects in their own folder; customers and owners cannot write cover objects.
+7. Seller accounts get a **List Your Books** link in the storefront navigation. Title, author, MRP, and at least one photo are required. Selling price defaults to MRP, stock defaults to 1, and the remaining catalog fields are optional. The form accepts up to five JPEG, PNG, or WebP photos (2 MB each); the product page shows them in a swipeable gallery. For an existing database, first run [`supabase/migrations/20261228_book_gallery.sql`](supabase/migrations/20261228_book_gallery.sql) in SQL Editor.
+8. Restart the dev servers after creating local env files. `@supabase/supabase-js` is already listed in both packages; install explicitly with `npm install --prefix client @supabase/supabase-js` and `npm install --prefix server @supabase/supabase-js` if setting up from scratch.
 
 ## QA and integration tests
 
