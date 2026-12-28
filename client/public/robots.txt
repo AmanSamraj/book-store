@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Disallow: /cart
+Disallow: /checkout
+Disallow: /login
+Disallow: /register
+Disallow: /dashboard
+Disallow: /seller
+Disallow: /owner
+Disallow: /orders/
+
+# Replace example.com with the production storefront domain before launch.
+Sitemap: https://example.com/sitemap.xml

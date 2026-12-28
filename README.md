@@ -1,6 +1,6 @@
 # Chapter & Leaf — Full-stack bookstore starter
 
-A React + Vite storefront and Express API workspace. The Supabase, PostgreSQL, and Razorpay seams are ready for implementation; the starter keeps credentials on the server and does not pretend payment or authentication handlers are already configured.
+A React + Vite storefront and Express API workspace with Supabase Auth, PostgreSQL catalog/order APIs, Razorpay checkout/webhooks, and role-based dashboards.
 
 ## Requirements
 
@@ -16,7 +16,7 @@ npm install --prefix client
 npm install --prefix server
 ```
 
-Copy `client/.env.example` to `client/.env` and `server/.env.example` to `server/.env`, then fill in the values you have. Supabase and Razorpay values can stay empty while working on the UI and API placeholders.
+Copy `client/.env.example` to `client/.env` and `server/.env.example` to `server/.env`. The server requires `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` at startup. Set `SUPABASE_ANON_KEY` to enable the backend signup/sign-in/sign-out proxy; Razorpay values are required when starting payment checkout.
 
 ## Run locally
 
@@ -80,11 +80,17 @@ Install its runtime middleware from the repository root with `npm install --pref
 curl http://localhost:4000/api/health
 ```
 
-The health response includes `status: "ok"` and an ISO timestamp. The API accepts browser CORS requests only from `CLIENT_URL`; Razorpay webhook requests retain their original bytes on `req.rawBody` for HMAC verification.
+The health response includes `status: "ok"` and an ISO timestamp. The API accepts browser CORS requests only from `CLIENT_URL`; Razorpay webhook requests receive the untouched raw body buffer as `req.body` for HMAC verification.
+
+## Deployment security notes
+
+The API applies Helmet defaults, exact-origin credentialed CORS, a 300-request/15-minute API limit, and a shared 10-request/15-minute limiter on order creation and payment-order creation. Razorpay webhooks are skipped by the general IP limiter and remain protected by raw-body HMAC validation plus the 1 MB body limit. Set `TRUST_PROXY` to the exact number of trusted reverse-proxy hops in your host (commonly `1`); do not set it to `true` without understanding your proxy chain. The default rate-limit store is in-memory, so use a shared store such as Redis when running multiple server instances. Central errors return generic JSON; full stack traces are logged only on the server.
+
+Public books and owner/customer/seller order lists cap `limit` at 50. The server validates UUID path parameters and whitelists book and shipping fields. The server-only Supabase and Razorpay secrets must only exist in `server/.env` or the deployment secret manager.
 
 ## Protected auth routes
 
-Use a Supabase access token as a Bearer token. Role checks always use the verified user's row in `public.profiles`.
+The browser sends registration and sign-in through `POST /api/auth/register` and `POST /api/auth/login`; sign-out calls `POST /api/auth/logout`. Configure `SUPABASE_ANON_KEY` in the server environment for these proxy routes. Supabase Auth still issues the access/refresh session, and protected API routes receive its access token as a Bearer token. Role checks always use the verified user's row in `public.profiles`.
 
 ```bash
 curl http://localhost:4000/api/auth/me \
@@ -131,10 +137,11 @@ curl -X PATCH http://localhost:4000/api/books/<book_uuid> \
 ```
 
 Sellers can update or deactivate only their listings; owners can manage any listing. Delete is a soft delete that sets `is_active` to false.
+`GET /api/books/manage` returns seller-owned listings (or all listings for the owner). `GET /api/dashboard/owner` returns aggregate platform statistics and is owner-only; run `supabase/order_procedures.sql` to install the service-role-only stats RPC.
 
 ## Order API and inventory
 
-Run [`supabase/order_procedures.sql`](supabase/order_procedures.sql) after the main schema. It installs the service-role-only `create_pending_order` RPC, which locks catalog rows, verifies active status and stock, snapshots current prices/titles/sellers, creates the order and items, and reserves stock in one database transaction. Set optional `SHIPPING_FEE` in `server/.env` (defaults to `0.00`); the client cannot provide a fee or book price.
+Run [`supabase/order_procedures.sql`](supabase/order_procedures.sql) after the main schema. It installs the service-role-only order and dashboard RPCs. `create_pending_order` locks catalog rows, verifies active status and current stock, snapshots database prices/titles/sellers, and creates the order and items in one transaction. It does not reserve stock; inventory is deducted atomically after payment capture, so simultaneous pending orders for the last copy require payment/stock reconciliation. Set optional `SHIPPING_FEE` in `server/.env` (defaults to `0.00`); the client cannot provide a fee or book price.
 
 `POST /api/orders` accepts `{ "items": [{ "book_id": "<uuid>", "quantity": 1 }], "shipping_address": { "name": "…", "phone": "…", "line1": "…", "city": "…", "state": "…", "pincode": "…" } }`. It returns **409** for inactive or out-of-stock books. Other routes are `GET /api/orders/my-orders`, `GET /api/orders/seller-orders`, owner-only `GET /api/orders?status=paid&page=1&limit=25`, `GET /api/orders/:id`, and seller/owner `PATCH /api/orders/:id/status` with `{ "status": "shipped" }` or `{ "status": "delivered" }`. Payment confirmation remains reserved for payment verification/webhook handling; this status route only permits fulfillment transitions. Pending orders check availability without reserving stock; stock is rechecked and deducted atomically when payment is captured.
 
@@ -168,12 +175,16 @@ Confirmation email delivery is optional. Configure `RESEND_API_KEY` and `EMAIL_F
 ## Supabase setup
 
 1. In the Supabase dashboard, choose **New project**, select an organization, enter a project name and database password, choose a region, and create the project.
-2. Open **Project Settings → API** (or **Connect** in the current dashboard). Copy the Project URL and the publishable/anon key into `client/.env` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. Copy the **service_role** key only into `server/.env` as `SUPABASE_SERVICE_ROLE_KEY`; never use it in any `VITE_*` variable or browser code.
+2. Open **Project Settings → API** (or **Connect** in the current dashboard). Copy the Project URL and publishable/anon key into `client/.env` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; also set the anon/publishable key in `server/.env` as `SUPABASE_ANON_KEY` for the auth proxy. Copy the **service_role** key only into `server/.env` as `SUPABASE_SERVICE_ROLE_KEY`; never use it in any `VITE_*` variable or browser code.
 3. In **Authentication → Providers → Email**, enable Email and password sign-in. Decide whether email confirmation is required; when enabled, users see a confirmation notice after registration.
 4. In **Authentication → URL Configuration**, set Site URL to `http://localhost:5173` and add `http://localhost:5173/**` under Redirect URLs. The app requests the confirmation redirect `http://localhost:5173/login`.
 5. Run the SQL in [`supabase/schema.sql`](supabase/schema.sql) using **SQL Editor**. It creates the profile table and signup trigger. It permits customer/seller selection but always prevents client signup from assigning owner. Promote an owner only by a trusted manual database operation.
 6. In **Storage**, create a bucket named `book-covers` and enable **Public bucket** (the SQL also creates/updates it). Public read means anyone with an image URL can view a cover. The SQL storage policies allow authenticated sellers and owners to upload, update, and delete; customers cannot write.
 7. Restart the dev servers after creating local env files. `@supabase/supabase-js` is already listed in both packages; install explicitly with `npm install --prefix client @supabase/supabase-js` and `npm install --prefix server @supabase/supabase-js` if setting up from scratch.
+
+## QA and integration tests
+
+Run the mocked backend integration suite with `npm test --prefix server`. It covers public book query parameters, customer authorization, order price tampering, invalid webhook signatures, and duplicate webhook delegation to the idempotent payment RPC. See [`QA_CHECKLIST.md`](QA_CHECKLIST.md) for the manual customer/seller/owner journey, database-backed webhook and inventory checks, and 375px/768px/1280px responsive review.
 
 
 ## Database schema

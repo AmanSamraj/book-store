@@ -24,8 +24,10 @@ export function BookCard({ book }) {
           src={book.cover_url}
           alt={`Cover of ${book.title}`}
           loading="lazy"
+          width="400"
+          height="600"
           onError={() => setImageFailed(true)}
-          className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.025]"
+          className="aspect-[2/3] h-full w-full object-cover transition duration-300 group-hover:scale-[1.025]"
         /> : <div className="flex h-full w-full flex-col justify-between border-l-[7px] border-black/10 bg-[#D9C7B4] p-4 text-[#33271f] sm:p-5" aria-hidden="true">
           <span className="text-[9px] font-semibold uppercase tracking-[0.22em] opacity-70">Chapter &amp; Leaf</span>
           <span className="font-display text-lg leading-tight sm:text-2xl">{book.title}</span>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#FAF8F5"/>
+  <rect x="80" y="70" width="1040" height="490" rx="28" fill="#F0EBE5"/>
+  <rect x="155" y="155" width="230" height="330" rx="10" fill="#8B4513"/>
+  <rect x="174" y="174" width="192" height="292" rx="4" fill="#A76137"/>
+  <path d="M196 217h148M196 235h130" stroke="#F7EFE7" stroke-width="5" stroke-linecap="round" opacity=".75"/>
+  <text x="196" y="320" fill="#FFF9F2" font-family="Georgia,serif" font-size="34">A good</text>
+  <text x="196" y="362" fill="#FFF9F2" font-family="Georgia,serif" font-size="34">read awaits</text>
+  <text x="440" y="265" fill="#1F2937" font-family="Georgia,serif" font-size="58">Chapter &amp; Leaf</text>
+  <text x="444" y="326" fill="#64748B" font-family="Arial,sans-serif" font-size="25">Books for slower days</text>
+</svg>

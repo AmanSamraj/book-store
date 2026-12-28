@@ -34,6 +34,10 @@ function validateShippingAddress(value) {
   return null;
 }
 
+function sanitizedShippingAddress(value) {
+  return Object.fromEntries(['name', 'phone', 'line1', 'city', 'state', 'pincode'].map((field) => [field, value[field].trim()]));
+}
+
 function validateItems(items) {
   if (!Array.isArray(items) || items.length < 1 || items.length > 50) return 'items must contain between 1 and 50 cart entries.';
   const seen = new Set();
@@ -75,7 +79,7 @@ export async function createOrder(req, res, next) {
     const { data, error } = await createPendingOrder({
       customerId: req.user.id,
       items: req.body.items.map(({ book_id, quantity }) => ({ book_id, quantity })),
-      shippingAddress: req.body.shipping_address,
+      shippingAddress: sanitizedShippingAddress(req.body.shipping_address),
       shippingFee: env.shippingFee,
     });
     if (error) return next(error);
@@ -129,7 +133,10 @@ export async function createPaymentOrder(req, res, next) {
       if (latest?.status === 'pending_payment' && latest.razorpay_order_id) {
         return ok(res, { razorpay_order_id: latest.razorpay_order_id, amount, currency: 'INR', key_id: razorpayKeyId }, 'Payment order is ready.');
       }
-      console.error('Razorpay order creation failed:', razorpayError);
+      console.error('Razorpay order creation failed:', {
+        status: razorpayError?.statusCode || razorpayError?.status || 'unknown',
+        code: razorpayError?.error?.code || razorpayError?.code || 'unclassified',
+      });
       return fail(res, 'Could not start payment with Razorpay. Please try again.', 502);
     }
     if (!razorpayOrder?.id) return fail(res, 'Razorpay did not return an order id.', 502);
@@ -156,29 +163,42 @@ export async function createPaymentOrder(req, res, next) {
 
 export async function getMyOrders(req, res, next) {
   if (!supabaseAdmin) return fail(res, 'Database service is not configured.', 503);
+  const page = validPage(req.query.page, 1, 'page', 1_000_000, res);
+  if (page === null) return;
+  const limit = validPage(req.query.limit, 25, 'limit', 50, res);
+  if (limit === null) return;
   try {
-    const { data, error } = await supabaseAdmin.from('orders')
-      .select('*, order_items(*)')
+    const { data, error, count } = await supabaseAdmin.from('orders')
+      .select('*, order_items(*)', { count: 'exact' })
       .eq('customer_id', req.user.id)
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .range((page - 1) * limit, page * limit - 1);
     if (error) return next(error);
-    return ok(res, data, 'Your orders retrieved successfully.');
+    return ok(res, {
+      orders: data,
+      pagination: { page, limit, total: count ?? 0, totalPages: Math.ceil((count ?? 0) / limit) },
+    }, 'Your orders retrieved successfully.');
   } catch (error) { return next(error); }
 }
 
 export async function getSellerOrders(req, res, next) {
   if (!supabaseAdmin) return fail(res, 'Database service is not configured.', 503);
+  const page = validPage(req.query.page, 1, 'page', 1_000_000, res);
+  if (page === null) return;
+  const limit = validPage(req.query.limit, 25, 'limit', 50, res);
+  if (limit === null) return;
   try {
-    const { data, error } = await supabaseAdmin.from('order_items')
-      .select('id, order_id, book_id, seller_id, title_snapshot, price_snapshot, quantity, created_at, order:orders!order_items_order_id_fkey(id, status, created_at, shipping_address)')
+    const { data, error, count } = await supabaseAdmin.from('order_items')
+      .select('id, order_id, book_id, seller_id, title_snapshot, price_snapshot, quantity, created_at, order:orders!order_items_order_id_fkey(id, status, created_at, shipping_address)', { count: 'exact' })
       .eq('seller_id', req.user.id)
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .range((page - 1) * limit, page * limit - 1);
     if (error) return next(error);
     const items = data.map((item) => {
       const { shipping_address: address, ...order } = item.order || {};
       return { ...item, order: { ...order, shipping_address: address ? { city: address.city, pincode: address.pincode } : null } };
     });
-    return ok(res, items, 'Seller order items retrieved successfully.');
+    return ok(res, { items, pagination: { page, limit, total: count ?? 0, totalPages: Math.ceil((count ?? 0) / limit) } }, 'Seller order items retrieved successfully.');
   } catch (error) { return next(error); }
 }
 
@@ -186,7 +206,7 @@ export async function getAllOrders(req, res, next) {
   if (!supabaseAdmin) return fail(res, 'Database service is not configured.', 503);
   const page = validPage(req.query.page, 1, 'page', 1_000_000, res);
   if (page === null) return;
-  const limit = validPage(req.query.limit, 25, 'limit', 100, res);
+  const limit = validPage(req.query.limit, 25, 'limit', 50, res);
   if (limit === null) return;
   if (req.query.status !== undefined && (typeof req.query.status !== 'string' || !ORDER_STATUSES.has(req.query.status))) {
     return fail(res, `status must be one of: ${[...ORDER_STATUSES].join(', ')}.`, 400);

@@ -1,2 +1,2 @@
-// Webhook signature verification and event processing belong here.
-export const handleRazorpayWebhook = (_req, res) => res.status(501).json({ success: false, message: 'Razorpay webhook is not implemented yet' });
+// Compatibility export for modules using the earlier controller filename.
+export { handleRazorpayWebhook } from './webhookController.js';

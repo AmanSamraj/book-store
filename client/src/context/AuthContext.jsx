@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabaseClient.js';
+import { apiFetch } from '../services/api.js';
 
 const AuthContext = createContext(null);
 
@@ -53,19 +54,29 @@ export function AuthProvider({ children }) {
   const signUp = useCallback(async ({ email, password, fullName, role = 'customer' }) => {
     if (!supabase) throw new Error('Account service is not configured. Set the Supabase client environment variables.');
     if (!['customer', 'seller'].includes(role)) throw new Error('Choose customer or seller for account registration.');
-    const { data, error } = await supabase.auth.signUp({ email, password, options: {
-      emailRedirectTo: `${window.location.origin}/login`,
-      data: { full_name: fullName, requested_role: role },
-    } });
-    if (error) throw new Error(authErrorMessage(error));
+    const result = await apiFetch('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ email, password, full_name: fullName, role }),
+    });
+    const data = result.data;
     // A database trigger should create profiles.id = auth.users.id and validate requested_role.
-    if (data.session) await applySession(data.session);
-    return data;
+    if (data.session) {
+      const { error } = await supabase.auth.setSession(data.session);
+      if (error) throw new Error(authErrorMessage(error));
+      await applySession(data.session);
+    }
+    return { ...data, message: result.message };
   }, [applySession]);
 
   const signIn = useCallback(async ({ email, password }) => {
     if (!supabase) throw new Error('Account service is not configured. Set the Supabase client environment variables.');
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    const result = await apiFetch('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+    const data = result.data;
+    if (!data?.session) throw new Error('Account service did not return a sign-in session.');
+    const { error } = await supabase.auth.setSession(data.session);
     if (error) throw new Error(authErrorMessage(error));
     await applySession(data.session);
     return data;
@@ -73,10 +84,20 @@ export function AuthProvider({ children }) {
 
   const signOut = useCallback(async () => {
     if (!supabase) return;
-    const { error } = await supabase.auth.signOut();
+    let remoteError;
+    if (session?.access_token) {
+      try {
+        await apiFetch('/auth/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        });
+      } catch (error) { remoteError = error; }
+    }
+    const { error: localError } = await supabase.auth.signOut({ scope: 'local' });
     setSession(null); setUser(null); setProfile(null);
-    if (error) throw new Error(authErrorMessage(error));
-  }, []);
+    if (remoteError) throw new Error(authErrorMessage(remoteError));
+    if (localError) throw new Error(authErrorMessage(localError));
+  }, [session?.access_token]);
 
   const value = useMemo(() => ({ user, session, profile, loading, signUp, signIn, signOut }), [user, session, profile, loading, signUp, signIn, signOut]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

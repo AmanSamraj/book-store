@@ -214,3 +214,25 @@ $$;
 
 revoke all on function public.confirm_razorpay_payment(text, text, bigint, text) from public, anon, authenticated;
 grant execute on function public.confirm_razorpay_payment(text, text, bigint, text) to service_role;
+
+-- Aggregate owner dashboard data without transferring the complete catalog/orders.
+create or replace function public.get_owner_dashboard_stats()
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'books', (select count(*) from public.books),
+    'active_books', (select count(*) from public.books where is_active),
+    'customers', (select count(*) from public.profiles where role = 'customer'),
+    'sellers', (select count(*) from public.profiles where role = 'seller'),
+    'orders', (select count(*) from public.orders),
+    'pending_orders', (select count(*) from public.orders where status = 'pending_payment'),
+    'paid_orders', (select count(*) from public.orders where status in ('paid', 'shipped', 'delivered')),
+    'paid_revenue', (select coalesce(round(sum(total_amount), 2), 0) from public.orders where status in ('paid', 'shipped', 'delivered')),
+    'low_stock_books', (select count(*) from public.books where is_active and stock <= 3)
+  );
+$$;
+revoke all on function public.get_owner_dashboard_stats() from public, anon, authenticated;
+grant execute on function public.get_owner_dashboard_stats() to service_role;

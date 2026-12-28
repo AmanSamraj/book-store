@@ -27,12 +27,18 @@ const shippingFee = Number(process.env.SHIPPING_FEE || '0');
 if (!Number.isFinite(shippingFee) || shippingFee < 0 || shippingFee > 99_999_999.99) {
   throw new Error('SHIPPING_FEE must be a non-negative amount no greater than 99999999.99.');
 }
+const trustProxy = Number(process.env.TRUST_PROXY || '0');
+if (!Number.isInteger(trustProxy) || trustProxy < 0 || trustProxy > 10) {
+  throw new Error('TRUST_PROXY must be an integer from 0 to 10 (number of trusted proxy hops).');
+}
 
 export const env = Object.freeze({
   nodeEnv: process.env.NODE_ENV || 'development',
+  trustProxy,
   port,
   clientUrl,
   supabaseUrl,
+  supabaseAnonKey: process.env.SUPABASE_ANON_KEY || '',
   supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
   shippingFee: Math.round(shippingFee * 100) / 100,
   razorpayKeyId: process.env.RAZORPAY_KEY_ID || '',

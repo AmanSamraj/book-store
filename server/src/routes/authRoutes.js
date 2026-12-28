@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { authorizeRoles, requireAuth } from '../middleware/authMiddleware.js';
-import { notImplemented } from '../utils/responses.js';
+import { login, logout, register } from '../controllers/authController.js';
+import { authRateLimiter } from '../middleware/rateLimit.js';
 
 const router = Router();
 
-router.post('/register', notImplemented('Register account'));
-router.post('/login', notImplemented('Sign in'));
-router.post('/logout', notImplemented('Sign out'));
+router.post('/register', authRateLimiter, register);
+router.post('/login', authRateLimiter, login);
+router.post('/logout', requireAuth, logout);
 
 router.get('/me', requireAuth, (req, res) => {
   res.json({ success: true, data: { user: req.user } });

@@ -54,12 +54,12 @@ export async function listBooks(req, res, next) {
 
   const page = parsePositiveInteger(req.query.page, 1, 'page', 1_000_000, res);
   if (page === null) return;
-  const limit = parsePositiveInteger(req.query.limit, 12, 'limit', 100, res);
+  const limit = parsePositiveInteger(req.query.limit, 12, 'limit', 50, res);
   if (limit === null) return;
   const sort = req.query.sort || 'newest';
   if (!SORTS[sort]) return fail(res, 'sort must be newest, price_asc, or price_desc.', 400);
-  if (req.query.category !== undefined && (typeof req.query.category !== 'string' || !req.query.category.trim())) {
-    return fail(res, 'category must be a non-empty string.', 400);
+  if (req.query.category !== undefined && (typeof req.query.category !== 'string' || !req.query.category.trim() || req.query.category.trim().length > 120)) {
+    return fail(res, 'category must be a non-empty string of at most 120 characters.', 400);
   }
 
   // Strip PostgREST logic delimiters and wildcard tokens before constructing .or().
@@ -83,6 +83,26 @@ export async function listBooks(req, res, next) {
       books: data,
       pagination: { page, limit, total: count ?? 0, totalPages: Math.ceil((count ?? 0) / limit) },
     }, 'Books retrieved successfully.');
+  } catch (error) { return next(error); }
+}
+
+export async function listManagedBooks(req, res, next) {
+  if (!supabaseAdmin) return fail(res, 'Database service is not configured.', 503);
+  const page = parsePositiveInteger(req.query.page, 1, 'page', 1_000_000, res);
+  if (page === null) return;
+  const limit = parsePositiveInteger(req.query.limit, 25, 'limit', 50, res);
+  if (limit === null) return;
+  try {
+    let query = supabaseAdmin.from('books').select('*', { count: 'exact' });
+    if (req.user.role !== 'owner') query = query.eq('seller_id', req.user.id);
+    const { data, error, count } = await query
+      .order('created_at', { ascending: false })
+      .range((page - 1) * limit, page * limit - 1);
+    if (error) return next(error);
+    return ok(res, {
+      books: data,
+      pagination: { page, limit, total: count ?? 0, totalPages: Math.ceil((count ?? 0) / limit) },
+    }, 'Managed books retrieved successfully.');
   } catch (error) { return next(error); }
 }
 

@@ -39,6 +39,7 @@ export async function requireAuth(req, res, next) {
       role: profile.role,
       full_name: profile.full_name ?? null,
     };
+    req.accessToken = match[1];
     return next();
   } catch (error) {
     return next(error);
@@ -63,6 +64,7 @@ export async function optionalAuth(req, res, next) {
       return res.status(403).json({ success: false, message: 'Account profile is unavailable. Contact support.' });
     }
     req.user = { id: user.id, email: user.email ?? null, role: profile.role, full_name: profile.full_name ?? null };
+    req.accessToken = match[1];
     return next();
   } catch (error) { return next(error); }
 }
