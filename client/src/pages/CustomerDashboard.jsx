@@ -1,0 +1,1 @@
+export default function CustomerDashboard() { return <main className="page-shell py-14"><p className="eyebrow">Your reading life</p><h1 className="mt-3 font-display text-4xl">Reader dashboard</h1><p className="mt-4 text-muted">Your orders, saved books, and account details will live here.</p></main>; }

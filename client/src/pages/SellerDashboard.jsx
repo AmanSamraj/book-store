@@ -1,0 +1,1 @@
+export default function SellerDashboard() { return <main className="page-shell py-14"><p className="eyebrow">Your shop</p><h1 className="mt-3 font-display text-4xl">Seller dashboard</h1><p className="mt-4 text-muted">Manage your listings and orders here.</p></main>; }

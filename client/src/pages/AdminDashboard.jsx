@@ -1,0 +1,1 @@
+export default function AdminDashboard() { return <main className="page-shell py-14"><p className="eyebrow">Store management</p><h1 className="mt-3 font-display text-4xl">Admin dashboard</h1><p className="mt-4 text-muted">Manage the catalog, inventory, orders, and shop settings here.</p></main>; }
